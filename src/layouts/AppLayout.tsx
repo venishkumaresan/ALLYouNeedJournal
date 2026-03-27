@@ -23,7 +23,7 @@ import ChecklistIcon from '@mui/icons-material/Checklist'
 import MenuBookIcon from '@mui/icons-material/MenuBook'
 import HubOutlinedIcon from '@mui/icons-material/HubOutlined'
 import LogoutIcon from '@mui/icons-material/Logout'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import logo from '../assets/logo.svg'
 
@@ -48,11 +48,22 @@ function isNavItemActive(currentPath: string, itemPath: string) {
 
 export function AppLayout() {
   const location = useLocation()
+  const navigate = useNavigate()
   const { user, logout } = useAuth()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [desktopCollapsed, setDesktopCollapsed] = useState(false)
 
   const activeDrawerWidth = desktopCollapsed ? collapsedDrawerWidth : drawerWidth
+  const visibleNavItems =
+    user?.accountType === 'guest'
+      ? navItems.filter((item) => item.path !== '/app/models')
+      : navItems
+
+  const handleLogout = async () => {
+    const redirectPath = user?.accountType === 'guest' ? '/plans' : '/login'
+    await logout()
+    navigate(redirectPath, { replace: true })
+  }
 
   const drawerContent = (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -94,7 +105,7 @@ export function AppLayout() {
       </Box>
       <Divider />
       <List sx={{ px: 2, py: 3 }}>
-        {navItems.map((item) => (
+        {visibleNavItems.map((item) => (
           <ListItemButton
             component={NavLink}
             key={item.path}
@@ -158,7 +169,7 @@ export function AppLayout() {
               </Typography>
             </Box>
           ) : null}
-          <IconButton onClick={() => void logout()}>
+          <IconButton onClick={() => void handleLogout()}>
             <LogoutIcon />
           </IconButton>
         </Stack>

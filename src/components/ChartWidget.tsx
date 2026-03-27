@@ -60,19 +60,23 @@ export function ChartWidget({
   data,
   enabled,
   onToggle,
+  options,
 }: {
   title: string
   chartType: ChartKind
   data: ChartData
   enabled: boolean
   onToggle: () => void
+  options?: unknown
 }) {
-  const options = chartType === 'line' || chartType === 'bar' ? cartesianOptions : radialOptions
+  const resolvedOptions = options ?? (
+    chartType === 'line' || chartType === 'bar' ? cartesianOptions : radialOptions
+  )
   const chart = {
-    line: <Line data={data as never} options={options} redraw />,
-    bar: <Bar data={data as never} options={options} redraw />,
-    doughnut: <Doughnut data={data as never} options={options} redraw />,
-    polarArea: <PolarArea data={data as never} options={options} redraw />,
+    line: <Line data={data as never} options={resolvedOptions as never} redraw />,
+    bar: <Bar data={data as never} options={resolvedOptions as never} redraw />,
+    doughnut: <Doughnut data={data as never} options={resolvedOptions as never} redraw />,
+    polarArea: <PolarArea data={data as never} options={resolvedOptions as never} redraw />,
   }[chartType]
 
   return (

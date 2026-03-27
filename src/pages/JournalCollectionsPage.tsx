@@ -11,12 +11,14 @@ import {
   DialogContent,
   DialogTitle,
   Grid,
+  IconButton,
   Stack,
   TextField,
   Typography,
 } from '@mui/material'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded'
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import { useNavigate } from 'react-router-dom'
 import { useAppFeedback } from '../contexts/AppFeedbackContext'
 import type { JournalCollection } from '../types'
@@ -24,13 +26,17 @@ import type { JournalCollection } from '../types'
 export function JournalCollectionsPage({
   journals,
   onCreateJournal,
+  onDeleteJournal,
 }: {
   journals: JournalCollection[]
   onCreateJournal: (entry: Omit<JournalCollection, 'id'>) => Promise<void>
+  onDeleteJournal: (id: string) => Promise<void>
 }) {
   const navigate = useNavigate()
   const feedback = useAppFeedback()
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [journalToDelete, setJournalToDelete] = useState<JournalCollection | null>(null)
   const [name, setName] = useState('')
   const [strategy, setStrategy] = useState('')
 
@@ -52,6 +58,25 @@ export function JournalCollectionsPage({
       feedback.showNotification('Journal created.')
     } catch (error) {
       feedback.showError(error, 'Unable to create journal.')
+    } finally {
+      feedback.hideLoader()
+    }
+  }
+
+  const handleDeleteJournal = async () => {
+    if (!journalToDelete) {
+      return
+    }
+
+    feedback.showLoader('Deleting journal...')
+
+    try {
+      await onDeleteJournal(journalToDelete.id)
+      feedback.showNotification('Journal deleted.')
+      setDeleteDialogOpen(false)
+      setJournalToDelete(null)
+    } catch (error) {
+      feedback.showError(error, 'Unable to delete journal.')
     } finally {
       feedback.hideLoader()
     }
@@ -83,7 +108,20 @@ export function JournalCollectionsPage({
       <Grid container spacing={3}>
         {journals.map((journal) => (
           <Grid key={journal.id} size={{ xs: 12, md: 6, xl: 4 }}>
-            <Card sx={{ height: '100%' }}>
+            <Card sx={{ height: '100%', position: 'relative' }}>
+              <IconButton
+                aria-label={`Delete ${journal.name}`}
+                color="error"
+                onClick={(event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  setJournalToDelete(journal)
+                  setDeleteDialogOpen(true)
+                }}
+                sx={{ position: 'absolute', right: 8, top: 8, zIndex: 1 }}
+              >
+                <DeleteOutlineIcon fontSize="small" />
+              </IconButton>
               <CardActionArea
                 sx={{ height: '100%' }}
                 onClick={() => navigate(`/app/journal/${journal.id}`)}
@@ -158,6 +196,33 @@ export function JournalCollectionsPage({
           <Button onClick={() => setDialogOpen(false)}>Cancel</Button>
           <Button onClick={() => void handleCreateJournal()} variant="contained">
             Create
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        fullWidth
+        maxWidth="xs"
+        open={deleteDialogOpen}
+        onClose={() => setDeleteDialogOpen(false)}
+      >
+        <DialogTitle>Delete Journal</DialogTitle>
+        <DialogContent>
+          <Typography color="text.secondary">
+            Delete "{journalToDelete?.name}" and all trade entries in it?
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button
+            onClick={() => {
+              setDeleteDialogOpen(false)
+              setJournalToDelete(null)
+            }}
+          >
+            Cancel
+          </Button>
+          <Button color="error" onClick={() => void handleDeleteJournal()} variant="contained">
+            Delete
           </Button>
         </DialogActions>
       </Dialog>

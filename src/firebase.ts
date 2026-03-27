@@ -1,16 +1,20 @@
 import { initializeApp } from 'firebase/app'
 import { getAuth, GoogleAuthProvider } from 'firebase/auth'
 import { getFirestore } from 'firebase/firestore'
+import { getAnalytics } from 'firebase/analytics'
 
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  apiKey: 'AIzaSyB6toDnh3wlwTNWPY9dLr8Ao7B7nZx0Z3g',
+  authDomain: 'allyouneedjournal-646ba.firebaseapp.com',
+  projectId: 'allyouneedjournal-646ba',
+  storageBucket: 'allyouneedjournal-646ba.firebasestorage.app',
+  messagingSenderId: '318245307318',
+  appId: '1:318245307318:web:b8c1c4c8fd127849397717',
+  measurementId: 'G-SVDGRHM1M5',
 }
 
 const app = initializeApp(firebaseConfig)
+const analytics = getAnalytics(app)
 
 export const auth = getAuth(app)
 export const db = getFirestore(app)

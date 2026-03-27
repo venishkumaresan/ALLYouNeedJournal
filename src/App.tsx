@@ -29,10 +29,13 @@ import { useAppFeedback } from './contexts/AppFeedbackContext'
 import { AppBootstrap } from './components/AppBootstrap'
 import { GlobalFeedback } from './components/GlobalFeedback'
 import { ProtectedRoute } from './components/ProtectedRoute'
+import { useAppDispatch, useAppSelector } from './store/hooks'
 import { AppLayout } from './layouts/AppLayout'
 import { MarketingLayout } from './layouts/MarketingLayout'
 import { AuthPage } from './pages/AuthPage'
-import { AboutPage } from './pages/AboutPage'
+import { AdminPage } from './pages/AdminPage'
+import { DemoPage } from './pages/DemoPage'
+import { TutorialPage } from './pages/TutorialPage'
 import { OverviewPage } from './pages/OverviewPage'
 import { JournalCollectionsPage } from './pages/JournalCollectionsPage'
 import { JournalPage } from './pages/JournalPage'
@@ -43,8 +46,32 @@ import { ContactPage } from './pages/ContactPage'
 import { MarketingHomePage } from './pages/MarketingHomePage'
 import { ModelsPage } from './pages/ModelsPage'
 import { ModelDetailPage } from './pages/ModelDetailPage'
+import { PlansPage } from './pages/PlansPage'
 import { db } from './firebase'
-import { useAppSelector } from './store/hooks'
+import {
+  addGuestChecklistCollection,
+  addGuestChecklistItem,
+  addGuestJournal,
+  addGuestModel,
+  addGuestTrade,
+  deleteGuestJournal,
+  deleteGuestModel,
+  deleteGuestChecklistCollection,
+  deleteGuestChecklistItem,
+  deleteGuestTrade,
+  getGuestChecklistItems,
+  getGuestJournals,
+  saveGuestChecklistItems,
+  updateGuestChecklistItem,
+  updateGuestTrade,
+} from './lib/userStorageService'
+import {
+  setChecklistCollections,
+  setChecklistItems,
+} from './store/slices/checklistSlice'
+import { setJournals } from './store/slices/journalsSlice'
+import { setModels } from './store/slices/modelsSlice'
+import { setTrades } from './store/slices/tradesSlice'
 import { appTheme } from './theme'
 import type { ChecklistItem, TradeJournalEntry } from './types'
 
@@ -69,7 +96,10 @@ ChartJS.register(
 
 function AppContent() {
   const feedback = useAppFeedback()
-  const userId = useAppSelector((state) => state.auth.user?.uid)
+  const dispatch = useAppDispatch()
+  const user = useAppSelector((state) => state.auth.user)
+  const userId = user?.accountType === 'pro' ? user.uid : null
+  const isGuestUser = user?.accountType === 'guest'
   const trades = useAppSelector((state) => state.trades.items)
   const checklistItems = useAppSelector((state) => state.checklist.items)
   const checklistCollections = useAppSelector((state) => state.checklist.collections)
@@ -77,6 +107,17 @@ function AppContent() {
   const models = useAppSelector((state) => state.models.items)
 
   const createJournal = async (entry: { name: string; strategy: string }) => {
+    if (isGuestUser) {
+      const guestJournals = getGuestJournals()
+
+      if (guestJournals.length >= 2) {
+        throw new Error('Guest users can create up to 2 journals.')
+      }
+
+      dispatch(setJournals(addGuestJournal(entry)))
+      return
+    }
+
     if (!userId) {
       throw new Error('User must be logged in')
     }
@@ -87,7 +128,39 @@ function AppContent() {
     })
   }
 
+  const deleteJournal = async (id: string) => {
+    if (isGuestUser) {
+      const value = deleteGuestJournal(id)
+      dispatch(setJournals(value.journals))
+      dispatch(setTrades(value.trades))
+      return
+    }
+
+    if (!userId) {
+      throw new Error('User must be logged in')
+    }
+
+    const batch = writeBatch(db)
+    const tradesForJournalQuery = query(
+      collection(db, 'users', userId, 'trades'),
+      where('journalId', '==', id),
+    )
+    const snapshot = await getDocs(tradesForJournalQuery)
+
+    snapshot.forEach((snapshotDoc) => {
+      batch.delete(snapshotDoc.ref)
+    })
+
+    batch.delete(doc(db, 'users', userId, 'journals', id))
+    await batch.commit()
+  }
+
   const createModel = async (entry: { name: string; description: string }) => {
+    if (isGuestUser) {
+      dispatch(setModels(addGuestModel(entry)))
+      return
+    }
+
     if (!userId) {
       throw new Error('User must be logged in')
     }
@@ -98,7 +171,26 @@ function AppContent() {
     })
   }
 
+  const deleteModel = async (id: string) => {
+    if (isGuestUser) {
+      dispatch(setModels(deleteGuestModel(id)))
+      return
+    }
+
+    if (!userId) {
+      throw new Error('User must be logged in')
+    }
+
+    await deleteDoc(doc(db, 'users', userId, 'models', id))
+  }
+
   const addTrade = async (entry: Omit<TradeJournalEntry, 'id'>) => {
+    if (isGuestUser) {
+      dispatch(setTrades(addGuestTrade(entry)))
+      feedback.showNotification('Trade entry saved.')
+      return
+    }
+
     if (!userId) {
       throw new Error('User must be logged in')
     }
@@ -111,6 +203,12 @@ function AppContent() {
   }
 
   const updateTrade = async (id: string, value: Partial<TradeJournalEntry>) => {
+    if (isGuestUser) {
+      dispatch(setTrades(updateGuestTrade(id, value)))
+      feedback.showNotification('Trade entry updated.')
+      return
+    }
+
     if (!userId) {
       throw new Error('User must be logged in')
     }
@@ -120,6 +218,11 @@ function AppContent() {
   }
 
   const deleteTrade = async (id: string) => {
+    if (isGuestUser) {
+      dispatch(setTrades(deleteGuestTrade(id)))
+      return
+    }
+
     if (!userId) {
       throw new Error('User must be logged in')
     }
@@ -128,6 +231,12 @@ function AppContent() {
   }
 
   const createChecklistCollection = async (entry: { name: string; description: string }) => {
+    if (isGuestUser) {
+      dispatch(setChecklistCollections(addGuestChecklistCollection(entry)))
+      feedback.showNotification('Checklist collection created.')
+      return
+    }
+
     if (!userId) {
       throw new Error('User must be logged in')
     }
@@ -140,6 +249,14 @@ function AppContent() {
   }
 
   const deleteChecklistCollection = async (id: string) => {
+    if (isGuestUser) {
+      const value = deleteGuestChecklistCollection(id)
+      dispatch(setChecklistCollections(value.collections))
+      dispatch(setChecklistItems(value.items))
+      feedback.showNotification('Checklist collection deleted.')
+      return
+    }
+
     if (!userId) {
       throw new Error('User must be logged in')
     }
@@ -163,6 +280,19 @@ function AppContent() {
   const addChecklistItem = async (
     entry: Omit<ChecklistItem, 'id' | 'createdAt' | 'completed'> & { completed?: boolean },
   ) => {
+    if (isGuestUser) {
+      dispatch(
+        setChecklistItems(
+          addGuestChecklistItem({
+            ...entry,
+            completed: entry.completed ?? false,
+          }),
+        ),
+      )
+      feedback.showNotification('Checklist item added.')
+      return
+    }
+
     if (!userId) {
       throw new Error('User must be logged in')
     }
@@ -179,6 +309,12 @@ function AppContent() {
   }
 
   const deleteChecklistItem = async (item: ChecklistItem) => {
+    if (isGuestUser) {
+      dispatch(setChecklistItems(deleteGuestChecklistItem(item)))
+      feedback.showNotification('Checklist item deleted.')
+      return
+    }
+
     if (!userId) {
       throw new Error('User must be logged in')
     }
@@ -200,6 +336,11 @@ function AppContent() {
   }
 
   const updateChecklistItem = async (id: string, value: Partial<ChecklistItem>) => {
+    if (isGuestUser) {
+      dispatch(setChecklistItems(updateGuestChecklistItem(id, value)))
+      return
+    }
+
     if (!userId) {
       throw new Error('User must be logged in')
     }
@@ -213,6 +354,26 @@ function AppContent() {
   const reorderChecklistItems = async (
     entries: Array<Pick<ChecklistItem, 'id' | 'order' | 'sectionId'>>,
   ) => {
+    if (isGuestUser) {
+      let nextItems = getGuestChecklistItems()
+
+      entries.forEach((entry) => {
+        nextItems = nextItems.map((item) =>
+          item.id === entry.id
+            ? {
+                ...item,
+                order: entry.order,
+                sectionId: entry.sectionId,
+              }
+            : item,
+        )
+      })
+
+      saveGuestChecklistItems(nextItems)
+      dispatch(setChecklistItems(nextItems))
+      return
+    }
+
     if (!userId) {
       throw new Error('User must be logged in')
     }
@@ -238,9 +399,12 @@ function AppContent() {
         <Route path="/login" element={<AuthPage />} />
         <Route element={<MarketingLayout />}>
           <Route index element={<MarketingHomePage />} />
-          <Route path="/about" element={<AboutPage />} />
+          <Route path="/plans" element={<PlansPage />} />
+          <Route path="/demo" element={<DemoPage />} />
+          <Route path="/tutorial" element={<TutorialPage />} />
           <Route path="/contact" element={<ContactPage />} />
         </Route>
+        <Route path="/admin" element={<AdminPage />} />
         <Route element={<ProtectedRoute />}>
           <Route path="/app" element={<AppLayout />}>
             <Route index element={<OverviewPage trades={trades} />} />
@@ -250,6 +414,7 @@ function AppContent() {
                 <JournalCollectionsPage
                   journals={journals}
                   onCreateJournal={createJournal}
+                  onDeleteJournal={deleteJournal}
                 />
               }
             />
@@ -268,11 +433,27 @@ function AppContent() {
             />
             <Route
               path="models"
-              element={<ModelsPage models={models} onCreateModel={createModel} />}
+              element={
+                isGuestUser ? (
+                  <Navigate replace to="/app/dashboard" />
+                ) : (
+                  <ModelsPage
+                    models={models}
+                    onCreateModel={createModel}
+                    onDeleteModel={deleteModel}
+                  />
+                )
+              }
             />
             <Route
               path="models/:modelId"
-              element={<ModelDetailPage models={models} trades={trades} />}
+              element={
+                isGuestUser ? (
+                  <Navigate replace to="/app/dashboard" />
+                ) : (
+                  <ModelDetailPage models={models} trades={trades} />
+                )
+              }
             />
             <Route path="dashboard" element={<DashboardPage trades={trades} />} />
             <Route
@@ -339,6 +520,8 @@ function AppContent() {
         <Route path="/journal" element={<Navigate replace to="/app/journal" />} />
         <Route path="/dashboard" element={<Navigate replace to="/app/dashboard" />} />
         <Route path="/checklist" element={<Navigate replace to="/app/checklist" />} />
+        <Route path="/app/messages" element={<Navigate replace to="/admin" />} />
+        <Route path="/about" element={<Navigate replace to="/demo" />} />
         <Route path="*" element={<Navigate replace to="/" />} />
       </Routes>
     </>

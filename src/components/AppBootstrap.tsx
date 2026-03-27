@@ -2,6 +2,14 @@ import { useEffect } from 'react'
 import { onAuthStateChanged } from 'firebase/auth'
 import { collection, onSnapshot, orderBy, query } from 'firebase/firestore'
 import { auth, db } from '../firebase'
+import {
+  getGuestChecklistCollections,
+  getGuestChecklistItems,
+  getGuestJournals,
+  getGuestModels,
+  getGuestSessionUser,
+  getGuestTrades,
+} from '../lib/userStorageService'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
 import { setUser } from '../store/slices/authSlice'
 import {
@@ -33,6 +41,7 @@ function mapUser(): AppUser | null {
     email: currentUser.email,
     displayName: currentUser.displayName,
     photoURL: currentUser.photoURL,
+    accountType: 'pro',
   }
 }
 
@@ -77,18 +86,26 @@ function normalizeChecklistItem(data: Record<string, unknown>, id: string, order
 
 export function AppBootstrap() {
   const dispatch = useAppDispatch()
-  const userId = useAppSelector((state) => state.auth.user?.uid)
+  const user = useAppSelector((state) => state.auth.user)
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, () => {
-      dispatch(setUser(mapUser()))
+      const firebaseUser = mapUser()
+
+      if (firebaseUser) {
+        dispatch(setUser(firebaseUser))
+        return
+      }
+
+      const guestUser = getGuestSessionUser()
+      dispatch(setUser(guestUser))
     })
 
     return unsubscribe
   }, [dispatch])
 
   useEffect(() => {
-    if (!userId) {
+    if (!user) {
       dispatch(setJournals([]))
       dispatch(setModels([]))
       dispatch(setTrades([]))
@@ -100,6 +117,21 @@ export function AppBootstrap() {
       dispatch(setChecklistLoading(false))
       return
     }
+
+    if (user.accountType === 'guest') {
+      dispatch(setJournals(getGuestJournals()))
+      dispatch(setModels(getGuestModels()))
+      dispatch(setTrades(getGuestTrades()))
+      dispatch(setChecklistCollections(getGuestChecklistCollections()))
+      dispatch(setChecklistItems(getGuestChecklistItems()))
+      dispatch(setJournalsLoading(false))
+      dispatch(setModelsLoading(false))
+      dispatch(setTradesLoading(false))
+      dispatch(setChecklistLoading(false))
+      return
+    }
+
+    const userId = user.uid
 
     dispatch(setJournalsLoading(true))
     dispatch(setModelsLoading(true))
@@ -208,7 +240,7 @@ export function AppBootstrap() {
       unsubscribeChecklist()
       unsubscribeChecklistCollections()
     }
-  }, [dispatch, userId])
+  }, [dispatch, user])
 
   return null
 }

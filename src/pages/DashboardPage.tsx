@@ -1,16 +1,21 @@
 import { useMemo, useState } from 'react'
 import { Grid, Stack, Typography } from '@mui/material'
+import type { ChartOptions } from 'chart.js'
+import { format } from 'date-fns'
 import {
   buildDashboardDatasets,
   buildOverviewMetrics,
 } from '../lib/tradeAnalytics'
+import { AccountGrowthChart } from '../components/AccountGrowthChart'
 import { ChartWidget } from '../components/ChartWidget'
 import { StatCard } from '../components/StatCard'
+import { TradingPerformanceGroupedBar } from '../components/TradingPerformanceGroupedBar'
+import { useAppSelector } from '../store/hooks'
 import type { TradeJournalEntry, WidgetConfig } from '../types'
 
 const initialWidgets: WidgetConfig[] = [
-  { id: 'tradesBySymbol', label: 'Trades by Symbol', enabled: true },
   { id: 'accountGrowth', label: 'Account Growth', enabled: true },
+  { id: 'tradesBySymbol', label: 'Trades by Symbol', enabled: true },
   { id: 'assetPerformance', label: 'Asset Performance', enabled: true },
   { id: 'dailyPerformance', label: 'Daily Performance', enabled: true },
   { id: 'weeklyPerformance', label: 'Weekly Performance', enabled: true },
@@ -34,6 +39,32 @@ const neutralPalette = [
   '#E3B86C',
   '#D97D54',
 ]
+
+const weeklyChartOptions: ChartOptions<'bar'> = {
+  responsive: true,
+  maintainAspectRatio: false,
+  scales: {
+    x: {
+      grid: {
+        color: '#E4E7EC',
+      },
+      ticks: {
+        autoSkip: false,
+        color: '#9BA3AF',
+        maxRotation: 45,
+        minRotation: 45,
+      },
+    },
+    y: {
+      grid: {
+        color: '#E4E7EC',
+      },
+      ticks: {
+        color: '#9BA3AF',
+      },
+    },
+  },
+}
 
 function buildSeriesColors(values: number[]) {
   return values.map((value) => (value >= 0 ? positiveFill : negativeFill))
@@ -89,8 +120,47 @@ function makeDataset(
 }
 
 export function DashboardPage({ trades }: { trades: TradeJournalEntry[] }) {
+  const isGuestUser = useAppSelector((state) => state.auth.user?.accountType === 'guest')
   const datasets = useMemo(() => buildDashboardDatasets(trades), [trades])
   const metrics = useMemo(() => buildOverviewMetrics(trades), [trades])
+  const accountGrowthSeries = useMemo(() => {
+    const chronologicallySorted = [...trades].sort((left, right) => {
+      const leftTime = new Date(
+        `${left.date}T${left.entryTime || left.exitTime || '00:00'}`,
+      ).getTime()
+      const rightTime = new Date(
+        `${right.date}T${right.entryTime || right.exitTime || '00:00'}`,
+      ).getTime()
+
+      return leftTime - rightTime
+    })
+
+    const initialBalance =
+      chronologicallySorted.find((entry) => Number.isFinite(entry.initialCapital) && entry.initialCapital > 0)
+        ?.initialCapital ?? 0
+
+    return chronologicallySorted.reduce((acc, entry) => {
+      const amount = Number.isFinite(entry.amount) ? entry.amount : 0
+      const previousBalance = acc.length > 0 ? acc[acc.length - 1].balance : initialBalance
+      const runningBalance = previousBalance + amount
+      const equity =
+        Number.isFinite(entry.currentCapital) && entry.currentCapital > 0
+          ? entry.currentCapital
+          : runningBalance
+
+      acc.push({
+        time: format(
+          new Date(`${entry.date}T${entry.entryTime || entry.exitTime || '00:00'}`),
+          'yyyy-MM-dd HH:mm',
+        ),
+        balance: Number(runningBalance.toFixed(2)),
+        equity: Number(equity.toFixed(2)),
+      })
+
+      return acc
+    }, [] as { time: string; balance: number; equity: number }[])
+
+  }, [trades])
   const [widgets, setWidgets] = useState(initialWidgets)
 
   const toggleWidget = (id: string) => {
@@ -120,6 +190,13 @@ export function DashboardPage({ trades }: { trades: TradeJournalEntry[] }) {
       </Grid>
 
       <Grid container spacing={3}>
+        <Grid size={{ xs: 12, xl: 12 }}>
+          <AccountGrowthChart
+            data={accountGrowthSeries}
+            enabled={widgetState.accountGrowth}
+            onToggle={() => toggleWidget('accountGrowth')}
+          />
+        </Grid>
         <Grid size={{ xs: 12, xl: 6 }}>
           <ChartWidget
             chartType="doughnut"
@@ -132,20 +209,6 @@ export function DashboardPage({ trades }: { trades: TradeJournalEntry[] }) {
             enabled={widgetState.tradesBySymbol}
             onToggle={() => toggleWidget('tradesBySymbol')}
             title="Trades by Symbol"
-          />
-        </Grid>
-        <Grid size={{ xs: 12, xl: 6 }}>
-          <ChartWidget
-            chartType="line"
-            data={makeDataset(
-              'Account Growth',
-              datasets.accountGrowth.labels,
-              datasets.accountGrowth.values,
-              'line',
-            )}
-            enabled={widgetState.accountGrowth}
-            onToggle={() => toggleWidget('accountGrowth')}
-            title="Account Growth Chart"
           />
         </Grid>
         <Grid size={{ xs: 12, xl: 6 }}>
@@ -163,17 +226,15 @@ export function DashboardPage({ trades }: { trades: TradeJournalEntry[] }) {
           />
         </Grid>
         <Grid size={{ xs: 12, xl: 6 }}>
-          <ChartWidget
-            chartType="bar"
-            data={makeDataset(
-              'Daily Performance',
-              datasets.dailyPerformance.labels,
-              datasets.dailyPerformance.values,
-              'bar',
-            )}
+          <TradingPerformanceGroupedBar
+            data={datasets.dailyPerformance.labels.map((day, index) => ({
+              day,
+              profit: datasets.dailyPerformance.gainValues[index] ?? 0,
+              loss: -(datasets.dailyPerformance.lossValues[index] ?? 0),
+            }))}
             enabled={widgetState.dailyPerformance}
             onToggle={() => toggleWidget('dailyPerformance')}
-            title="Daily Performance"
+            title="Daily Performance Comparison Chart"
           />
         </Grid>
         <Grid size={{ xs: 12, xl: 6 }}>
@@ -187,6 +248,7 @@ export function DashboardPage({ trades }: { trades: TradeJournalEntry[] }) {
             )}
             enabled={widgetState.weeklyPerformance}
             onToggle={() => toggleWidget('weeklyPerformance')}
+            options={weeklyChartOptions}
             title="Weekly Performance"
           />
         </Grid>
@@ -204,20 +266,22 @@ export function DashboardPage({ trades }: { trades: TradeJournalEntry[] }) {
             title="Monthly Performance"
           />
         </Grid>
-        <Grid size={{ xs: 12, xl: 6 }}>
-          <ChartWidget
-            chartType="bar"
-            data={makeDataset(
-              'Model Performance',
-              datasets.modelPerformance.labels,
-              datasets.modelPerformance.values,
-              'bar',
-            )}
-            enabled={widgetState.modelPerformance}
-            onToggle={() => toggleWidget('modelPerformance')}
-            title="Performance by Model"
-          />
-        </Grid>
+        {!isGuestUser ? (
+          <Grid size={{ xs: 12, xl: 6 }}>
+            <ChartWidget
+              chartType="bar"
+              data={makeDataset(
+                'Model Performance',
+                datasets.modelPerformance.labels,
+                datasets.modelPerformance.values,
+                'bar',
+              )}
+              enabled={widgetState.modelPerformance}
+              onToggle={() => toggleWidget('modelPerformance')}
+              title="Performance by Model"
+            />
+          </Grid>
+        ) : null}
         <Grid size={{ xs: 12, xl: 6 }}>
           <ChartWidget
             chartType="bar"
@@ -260,20 +324,22 @@ export function DashboardPage({ trades }: { trades: TradeJournalEntry[] }) {
             title="Session Analysis"
           />
         </Grid>
-        <Grid size={{ xs: 12, xl: 6 }}>
-          <ChartWidget
-            chartType="bar"
-            data={makeDataset(
-              'Win Rate by Strategy',
-              datasets.winRateByStrategy.labels,
-              datasets.winRateByStrategy.values,
-              'bar',
-            )}
-            enabled={widgetState.winRateByStrategy}
-            onToggle={() => toggleWidget('winRateByStrategy')}
-            title="Win Rate by Strategy"
-          />
-        </Grid>
+        {!isGuestUser ? (
+          <Grid size={{ xs: 12, xl: 6 }}>
+            <ChartWidget
+              chartType="bar"
+              data={makeDataset(
+                'Win Rate by Strategy',
+                datasets.winRateByStrategy.labels,
+                datasets.winRateByStrategy.values,
+                'bar',
+              )}
+              enabled={widgetState.winRateByStrategy}
+              onToggle={() => toggleWidget('winRateByStrategy')}
+              title="Win Rate by Strategy"
+            />
+          </Grid>
+        ) : null}
       </Grid>
     </Stack>
   )

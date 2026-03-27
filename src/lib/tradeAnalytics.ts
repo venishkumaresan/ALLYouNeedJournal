@@ -77,6 +77,7 @@ export function buildOverviewMetrics(entries: TradeJournalEntry[]): MetricCard[]
 
   return [
     { label: 'Win Rate', value: `${winRate.toFixed(1)}%` },
+    { label: 'Current Capital', value: formatCurrency(capitalSnapshot.currentCapital) },
     { label: 'Total PnL', value: formatCurrency(totalPnl) },
     { label: 'Returns', value: `${returns.toFixed(1)}%` },
     {
@@ -104,6 +105,51 @@ function aggregate(
   }
 }
 
+function buildDailyComparison(entries: TradeJournalEntry[]) {
+  const weekdayOrder = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+  const byDay = new Map(
+    weekdayOrder.map((day) => [
+      day,
+      {
+        gains: 0,
+        losses: 0,
+      },
+    ]),
+  )
+
+  entries.forEach((entry) => {
+    const day = format(tradeDate(entry), 'EEE')
+    const amount = normalizeAmount(entry.amount)
+    const current = byDay.get(day)
+
+    if (!current) {
+      return
+    }
+
+    if (amount >= 0) {
+      current.gains += amount
+      return
+    }
+
+    current.losses += Math.abs(amount)
+  })
+
+  const tradedDays = weekdayOrder.filter((day) => {
+    const current = byDay.get(day)
+    return current ? current.gains > 0 || current.losses > 0 : false
+  })
+
+  return {
+    labels: tradedDays,
+    gainValues: tradedDays.map((day) => byDay.get(day)?.gains ?? 0),
+    lossValues: tradedDays.map((day) => byDay.get(day)?.losses ?? 0),
+    values: tradedDays.map((day) => {
+      const current = byDay.get(day)
+      return (current?.gains ?? 0) - (current?.losses ?? 0)
+    }),
+  }
+}
+
 export function buildDashboardDatasets(entries: TradeJournalEntry[]) {
   const chronologicallySorted = [...entries].sort(
     (left, right) => tradeDate(left).getTime() - tradeDate(right).getTime(),
@@ -126,7 +172,7 @@ export function buildDashboardDatasets(entries: TradeJournalEntry[]) {
   }
 
   const byAsset = aggregate(entries, (entry) => entry.asset || 'Unknown')
-  const byDay = aggregate(entries, (entry) => format(tradeDate(entry), 'EEE'))
+  const dailyPerformance = buildDailyComparison(entries)
   const byWeek = aggregate(entries, (entry) => {
     const start = startOfWeek(tradeDate(entry))
     const end = endOfWeek(tradeDate(entry))
@@ -161,7 +207,7 @@ export function buildDashboardDatasets(entries: TradeJournalEntry[]) {
     accountGrowth,
     tradesBySymbol: byAsset,
     assetPerformance: byAsset,
-    dailyPerformance: byDay,
+    dailyPerformance,
     weeklyPerformance: byWeek,
     monthlyPerformance: byMonth,
     yearlyPerformance: byYear,

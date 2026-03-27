@@ -43,6 +43,11 @@ function PageHeader({ title, subtitle }: { title: string; subtitle: string }) {
 
 export function OverviewPage({ trades }: { trades: TradeJournalEntry[] }) {
   const metrics = buildOverviewMetrics(trades)
+  const totalDaysTraded = new Set(trades.map((trade) => trade.date)).size
+  const overviewMetrics = [
+    ...metrics,
+    { label: 'Total Days Traded', value: String(totalDaysTraded) },
+  ]
   const today = new Date()
   const [visibleMonth, setVisibleMonth] = useState(startOfMonth(today))
   const monthStart = startOfMonth(visibleMonth)
@@ -66,7 +71,7 @@ export function OverviewPage({ trades }: { trades: TradeJournalEntry[] }) {
       />
 
       <Grid container spacing={2}>
-        {metrics.map((metric) => (
+        {overviewMetrics.map((metric) => (
           <Grid key={metric.label} size={{ xs: 12, sm: 6, lg: 3 }}>
             <StatCard label={metric.label} value={metric.value} />
           </Grid>

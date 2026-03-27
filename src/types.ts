@@ -5,6 +5,7 @@ export interface AppUser {
   email: string | null
   displayName: string | null
   photoURL: string | null
+  accountType: 'guest' | 'pro'
 }
 
 export interface CustomField {

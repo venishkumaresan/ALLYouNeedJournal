@@ -6,6 +6,7 @@ import {
   IconButton,
   Stack,
   Toolbar,
+  Typography,
 } from '@mui/material'
 import MenuRoundedIcon from '@mui/icons-material/MenuRounded'
 import { useState } from 'react'
@@ -14,7 +15,8 @@ import logo from '../assets/logo.svg'
 
 const navItems = [
   { label: 'Home', path: '/' },
-  { label: 'About', path: '/about' },
+  { label: 'Demo', path: '/demo' },
+  { label: 'Tutorial', path: '/tutorial' },
   { label: 'Contact', path: '/contact' },
 ]
 
@@ -59,7 +61,7 @@ export function MarketingLayout() {
                 {item.label}
               </Button>
             ))}
-            <Button component={RouterLink} to="/login" variant="contained">
+            <Button component={RouterLink} to="/plans" variant="contained">
               Try Now
             </Button>
           </Stack>
@@ -90,7 +92,7 @@ export function MarketingLayout() {
               <Button
                 component={RouterLink}
                 onClick={() => setMenuOpen(false)}
-                to="/login"
+                to="/plans"
                 variant="contained"
               >
                 Try Now
@@ -101,6 +103,14 @@ export function MarketingLayout() {
       </AppBar>
 
       <Outlet />
+
+      <Box component="footer" sx={{ borderTop: '1px solid #E4E7EC', mt: 6 }}>
+        <Container sx={{ py: 4 }}>
+          <Typography color="text.secondary" variant="body2">
+            Copyright © {new Date().getFullYear()} ALLYouNeedJournal. All rights reserved.
+          </Typography>
+        </Container>
+      </Box>
     </Box>
   )
 }

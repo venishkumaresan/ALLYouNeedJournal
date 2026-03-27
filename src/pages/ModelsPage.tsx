@@ -5,17 +5,20 @@ import {
   Card,
   CardActionArea,
   CardContent,
+  Container,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   Grid,
+  IconButton,
   Stack,
   TextField,
   Typography,
 } from '@mui/material'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded'
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import { useNavigate } from 'react-router-dom'
 import { useAppFeedback } from '../contexts/AppFeedbackContext'
 import type { TradeModel } from '../types'
@@ -23,13 +26,17 @@ import type { TradeModel } from '../types'
 export function ModelsPage({
   models,
   onCreateModel,
+  onDeleteModel,
 }: {
   models: TradeModel[]
   onCreateModel: (entry: Omit<TradeModel, 'id'>) => Promise<void>
+  onDeleteModel: (id: string) => Promise<void>
 }) {
   const navigate = useNavigate()
   const feedback = useAppFeedback()
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [modelToDelete, setModelToDelete] = useState<TradeModel | null>(null)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
 
@@ -47,6 +54,25 @@ export function ModelsPage({
       setDescription('')
     } catch (error) {
       feedback.showError(error, 'Unable to create model.')
+    } finally {
+      feedback.hideLoader()
+    }
+  }
+
+  const handleDeleteModel = async () => {
+    if (!modelToDelete) {
+      return
+    }
+
+    feedback.showLoader('Deleting model...')
+
+    try {
+      await onDeleteModel(modelToDelete.id)
+      feedback.showNotification('Model deleted.')
+      setDeleteDialogOpen(false)
+      setModelToDelete(null)
+    } catch (error) {
+      feedback.showError(error, 'Unable to delete model.')
     } finally {
       feedback.hideLoader()
     }
@@ -74,7 +100,20 @@ export function ModelsPage({
       <Grid container spacing={3}>
         {models.map((model) => (
           <Grid key={model.id} size={{ xs: 12, md: 6, xl: 4 }}>
-            <Card sx={{ height: '100%' }}>
+            <Card sx={{ height: '100%', position: 'relative' }}>
+              <IconButton
+                aria-label={`Delete ${model.name}`}
+                color="error"
+                onClick={(event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  setModelToDelete(model)
+                  setDeleteDialogOpen(true)
+                }}
+                sx={{ position: 'absolute', right: 8, top: 8, zIndex: 1 }}
+              >
+                <DeleteOutlineIcon fontSize="small" />
+              </IconButton>
               <CardActionArea sx={{ height: '100%' }} onClick={() => navigate(`/app/models/${model.id}`)}>
                 <CardContent>
                   <Stack justifyContent="space-between" spacing={3} sx={{ minHeight: 180 }}>
@@ -99,6 +138,29 @@ export function ModelsPage({
         ))}
       </Grid>
 
+      {!models.length ? (
+        <Card>
+          <CardContent>
+            <Container maxWidth="sm" sx={{ py: 4, textAlign: 'center' }}>
+              <Stack spacing={2}>
+                <Typography variant="h5">No models yet</Typography>
+                <Typography color="text.secondary">
+                  Create your first model to track strategy-level performance and compare what
+                  works best over time.
+                </Typography>
+                <Button
+                  sx={{ alignSelf: 'center' }}
+                  variant="contained"
+                  onClick={() => setDialogOpen(true)}
+                >
+                  Create Model
+                </Button>
+              </Stack>
+            </Container>
+          </CardContent>
+        </Card>
+      ) : null}
+
       <Dialog fullWidth maxWidth="sm" open={dialogOpen} onClose={() => setDialogOpen(false)}>
         <DialogTitle>Create Model</DialogTitle>
         <DialogContent>
@@ -118,6 +180,33 @@ export function ModelsPage({
           <Button onClick={() => setDialogOpen(false)}>Cancel</Button>
           <Button onClick={() => void handleCreateModel()} variant="contained">
             Create
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        fullWidth
+        maxWidth="xs"
+        open={deleteDialogOpen}
+        onClose={() => setDeleteDialogOpen(false)}
+      >
+        <DialogTitle>Delete Model</DialogTitle>
+        <DialogContent>
+          <Typography color="text.secondary">
+            Delete "{modelToDelete?.name}" from your models?
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button
+            onClick={() => {
+              setDeleteDialogOpen(false)
+              setModelToDelete(null)
+            }}
+          >
+            Cancel
+          </Button>
+          <Button color="error" onClick={() => void handleDeleteModel()} variant="contained">
+            Delete
           </Button>
         </DialogActions>
       </Dialog>
